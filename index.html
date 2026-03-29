@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upscaler</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Unbounded:wght@300;700&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+–bg: #0a0a0f;
+–surface: #12121a;
+–border: #1e1e2e;
+–accent: #7fff6e;
+–accent2: #6eb8ff;
+–accent3: #ffb86e;
+–text: #e8e8f0;
+–muted: #5a5a7a;
+–glow: rgba(127,255,110,0.15);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+background: var(–bg);
+color: var(–text);
+font-family: ‘DM Mono’, monospace;
+min-height: 100vh;
+display: flex;
+flex-direction: column;
+align-items: center;
+padding: 40px 20px;
+}
+
+body::before {
+content: ‘’;
+position: fixed;
+top: -200px; left: 50%;
+transform: translateX(-50%);
+width: 600px; height: 400px;
+background: radial-gradient(ellipse, rgba(127,255,110,0.06) 0%, transparent 70%);
+pointer-events: none;
+}
+
+header { text-align: center; margin-bottom: 48px; }
+
+h1 {
+font-family: ‘Unbounded’, sans-serif;
+font-weight: 700;
+font-size: clamp(28px, 5vw, 48px);
+letter-spacing: -1px;
+background: linear-gradient(135deg, var(–accent) 0%, var(–accent2) 100%);
+-webkit-background-clip: text;
+-webkit-text-fill-color: transparent;
+background-clip: text;
+}
+
+.subtitle {
+margin-top: 10px;
+color: var(–muted);
+font-size: 12px;
+letter-spacing: 2px;
+text-transform: uppercase;
+}
+
+.card {
+background: var(–surface);
+border: 1px solid var(–border);
+border-radius: 16px;
+padding: 32px;
+width: 100%;
+max-width: 680px;
+}
+
+.drop-zone {
+border: 2px dashed var(–border);
+border-radius: 12px;
+padding: 60px 20px;
+text-align: center;
+cursor: pointer;
+transition: all 0.3s ease;
+position: relative;
+}
+
+.drop-zone:hover, .drop-zone.drag-over {
+border-color: var(–accent);
+background: var(–glow);
+}
+
+.drop-zone input[type=“file”] {
+position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+
+.drop-icon { font-size: 40px; margin-bottom: 12px; display: block; }
+.drop-label { font-size: 14px; color: var(–muted); }
+.drop-label strong { color: var(–accent); }
+
+.section-row {
+margin-top: 24px;
+display: flex;
+align-items: center;
+gap: 16px;
+flex-wrap: wrap;
+}
+
+.control-label {
+font-size: 11px;
+color: var(–muted);
+letter-spacing: 1.5px;
+text-transform: uppercase;
+white-space: nowrap;
+min-width: 70px;
+}
+
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.tog-btn {
+background: transparent;
+border: 1px solid var(–border);
+color: var(–muted);
+border-radius: 8px;
+padding: 8px 18px;
+font-family: ‘DM Mono’, monospace;
+font-size: 13px;
+cursor: pointer;
+transition: all 0.2s;
+}
+
+.tog-btn:hover { border-color: var(–accent); color: var(–accent); }
+.tog-btn.active { background: var(–accent); border-color: var(–accent); color: #0a0f0a; font-weight: 500; }
+
+select {
+background: var(–bg);
+border: 1px solid var(–border);
+color: var(–text);
+border-radius: 8px;
+padding: 8px 14px;
+font-family: ‘DM Mono’, monospace;
+font-size: 13px;
+cursor: pointer;
+outline: none;
+transition: border-color 0.2s;
+}
+select:hover { border-color: var(–accent2); }
+
+/* Noise section */
+.noise-section {
+margin-top: 20px;
+border: 1px solid var(–border);
+border-radius: 12px;
+overflow: hidden;
+transition: all 0.3s;
+}
+
+.noise-header {
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 12px 16px;
+cursor: pointer;
+user-select: none;
+}
+
+.noise-header:hover { background: rgba(255,184,110,0.05); }
+
+.noise-title {
+font-size: 11px;
+letter-spacing: 1.5px;
+text-transform: uppercase;
+color: var(–accent3);
+}
+
+.noise-toggle {
+width: 36px; height: 20px;
+background: var(–border);
+border-radius: 10px;
+position: relative;
+transition: background 0.2s;
+}
+
+.noise-toggle::after {
+content: ‘’;
+position: absolute;
+top: 3px; left: 3px;
+width: 14px; height: 14px;
+background: var(–muted);
+border-radius: 50%;
+transition: all 0.2s;
+}
+
+.noise-toggle.on { background: rgba(255,184,110,0.3); border: 1px solid var(–accent3); }
+.noise-toggle.on::after { left: 18px; background: var(–accent3); }
+
+.noise-body {
+display: none;
+padding: 16px;
+border-top: 1px solid var(–border);
+background: rgba(255,184,110,0.03);
+}
+
+.noise-body.open { display: block; }
+
+.slider-row {
+display: flex;
+align-items: center;
+gap: 12px;
+margin-bottom: 12px;
+}
+
+.slider-row:last-child { margin-bottom: 0; }
+
+.slider-label {
+font-size: 11px;
+color: var(–muted);
+letter-spacing: 1px;
+text-transform: uppercase;
+min-width: 90px;
+}
+
+input[type=“range”] {
+flex: 1;
+-webkit-appearance: none;
+height: 3px;
+background: var(–border);
+border-radius: 2px;
+outline: none;
+}
+
+input[type=“range”]::-webkit-slider-thumb {
+-webkit-appearance: none;
+width: 14px; height: 14px;
+background: var(–accent3);
+border-radius: 50%;
+cursor: pointer;
+}
+
+.slider-val {
+font-size: 12px;
+color: var(–accent3);
+min-width: 28px;
+text-align: right;
+}
+
+.noise-desc {
+font-size: 11px;
+color: var(–muted);
+line-height: 1.6;
+margin-top: 12px;
+padding-top: 12px;
+border-top: 1px solid var(–border);
+}
+
+.process-btn {
+margin-top: 24px;
+width: 100%;
+background: linear-gradient(135deg, var(–accent), #5de84f);
+border: none;
+border-radius: 10px;
+padding: 15px;
+font-family: ‘Unbounded’, sans-serif;
+font-size: 13px;
+font-weight: 700;
+letter-spacing: 1px;
+color: #0a0f0a;
+cursor: pointer;
+transition: all 0.2s;
+opacity: 0.4;
+pointer-events: none;
+}
+
+.process-btn.ready { opacity: 1; pointer-events: all; }
+.process-btn.ready:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(127,255,110,0.3); }
+
+.progress-wrap { margin-top: 16px; display: none; }
+.progress-wrap.visible { display: block; }
+.progress-bar { height: 3px; background: var(–border); border-radius: 2px; overflow: hidden; }
+.progress-fill {
+height: 100%;
+background: linear-gradient(90deg, var(–accent), var(–accent2));
+width: 0%;
+transition: width 0.1s;
+border-radius: 2px;
+}
+.progress-text { font-size: 11px; color: var(–muted); margin-top: 6px; text-align: center; letter-spacing: 1px; }
+
+.preview-section { margin-top: 32px; display: none; }
+.preview-section.visible { display: block; }
+.preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+.preview-box {
+border: 1px solid var(–border);
+border-radius: 10px;
+overflow: hidden;
+position: relative;
+}
+.preview-box img { width: 100%; display: block; }
+.preview-tag {
+position: absolute; top: 8px; left: 8px;
+background: rgba(10,10,15,0.85);
+border: 1px solid var(–border);
+border-radius: 6px;
+padding: 3px 8px;
+font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(–muted);
+}
+
+.info-row {
+display: flex; justify-content: space-between;
+margin-top: 16px; padding: 12px 16px;
+background: var(–bg); border: 1px solid var(–border); border-radius: 10px;
+font-size: 12px; flex-wrap: wrap; gap: 8px;
+}
+.info-item { color: var(–muted); }
+.info-item span { color: var(–text); }
+
+.ios-save { display: none; margin-top: 20px; }
+.ios-save.visible { display: block; }
+
+.ios-hint {
+padding: 12px 16px;
+background: rgba(127,255,110,0.07);
+border: 1px solid rgba(127,255,110,0.25);
+border-radius: 10px;
+font-size: 12px; color: var(–accent);
+text-align: center; line-height: 1.7; margin-bottom: 12px;
+}
+.ios-hint strong { display: block; font-size: 13px; margin-bottom: 4px; }
+
+.result-full-img {
+width: 100%; display: block;
+border-radius: 10px; border: 1px solid var(–border);
+}
+
+canvas { display: none; }
+</style>
+
+</head>
+<body>
+
+<header>
+  <h1>UPSCALER</h1>
+  <p class="subtitle">Апскейл + шумоподавление · Bilateral filter</p>
+</header>
+
+<div class="card">
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/*">
+    <span class="drop-icon">⬆</span>
+    <div class="drop-label"><strong>Выберите изображение</strong><br>или перетащите сюда · PNG, JPG, WebP</div>
+  </div>
+
+  <!-- Scale -->
+
+  <div class="section-row">
+    <span class="control-label">Масштаб</span>
+    <div class="btn-group">
+      <button class="tog-btn" data-scale="1.5">1.5×</button>
+      <button class="tog-btn active" data-scale="2">2×</button>
+      <button class="tog-btn" data-scale="3">3×</button>
+      <button class="tog-btn" data-scale="4">4×</button>
+    </div>
+  </div>
+
+  <!-- Algorithm -->
+
+  <div class="section-row">
+    <span class="control-label">Алгоритм</span>
+    <select id="algoSelect">
+      <option value="lanczos">Lanczos (качество)</option>
+      <option value="bilinear">Bilinear (скорость)</option>
+      <option value="nearest">Nearest (пиксель-арт)</option>
+    </select>
+  </div>
+
+  <!-- Noise Reduction -->
+
+  <div class="noise-section" style="margin-top:20px;">
+    <div class="noise-header" id="noiseHeader">
+      <span class="noise-title">🔇 Шумоподавление</span>
+      <div class="noise-toggle" id="noiseToggle"></div>
+    </div>
+    <div class="noise-body" id="noiseBody">
+      <div class="slider-row">
+        <span class="slider-label">Радиус</span>
+        <input type="range" id="sliderRadius" min="1" max="5" step="1" value="2">
+        <span class="slider-val" id="valRadius">2</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Сила</span>
+        <input type="range" id="sliderSigmaC" min="5" max="80" step="5" value="25">
+        <span class="slider-val" id="valSigmaC">25</span>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label">Край</span>
+        <input type="range" id="sliderSigmaS" min="5" max="60" step="5" value="20">
+        <span class="slider-val" id="valSigmaS">20</span>
+      </div>
+      <div class="noise-desc">
+        <b>Сила</b> — насколько активно убирается шум.<br>
+        <b>Край</b> — чувствительность к границам: выше = резче края, меньше сглаживания на переходах.
+      </div>
+    </div>
+  </div>
+
+<button class="process-btn" id="processBtn">УВЕЛИЧИТЬ</button>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <p class="progress-text" id="progressText">Обработка...</p>
+  </div>
+
+  <div class="preview-section" id="previewSection">
+    <div class="preview-grid">
+      <div class="preview-box">
+        <img id="previewOriginal" src="" alt="Original">
+        <span class="preview-tag">Original</span>
+      </div>
+      <div class="preview-box">
+        <img id="previewResult" src="" alt="Result">
+        <span class="preview-tag">Upscaled</span>
+      </div>
+    </div>
+    <div class="info-row">
+      <div class="info-item">До: <span id="infoOrigSize">—</span></div>
+      <div class="info-item">После: <span id="infoNewSize">—</span></div>
+      <div class="info-item">Алгоритм: <span id="infoAlgo">—</span></div>
+      <div class="info-item">Время: <span id="infoTime">—</span></div>
+    </div>
+  </div>
+
+  <div class="ios-save" id="iosSave">
+    <div class="ios-hint">
+      <strong>📱 Сохранить на айфон</strong>
+      Зажми картинку ниже пальцем → «Добавить в фото»
+    </div>
+    <img id="resultFullImg" class="result-full-img" src="" alt="Результат">
+  </div>
+
+</div>
+
+<canvas id="srcCanvas"></canvas>
+<canvas id="dstCanvas"></canvas>
+<canvas id="noiseCanvas"></canvas>
+
+<script>
+const fileInput   = document.getElementById('fileInput');
+const dropZone    = document.getElementById('dropZone');
+const processBtn  = document.getElementById('processBtn');
+const progressWrap= document.getElementById('progressWrap');
+const progressFill= document.getElementById('progressFill');
+const progressText= document.getElementById('progressText');
+const previewSection = document.getElementById('previewSection');
+const previewOriginal= document.getElementById('previewOriginal');
+const previewResult  = document.getElementById('previewResult');
+const srcCanvas   = document.getElementById('srcCanvas');
+const dstCanvas   = document.getElementById('dstCanvas');
+const noiseCanvas = document.getElementById('noiseCanvas');
+const algoSelect  = document.getElementById('algoSelect');
+const iosSave     = document.getElementById('iosSave');
+const resultFullImg = document.getElementById('resultFullImg');
+const noiseHeader = document.getElementById('noiseHeader');
+const noiseToggle = document.getElementById('noiseToggle');
+const noiseBody   = document.getElementById('noiseBody');
+
+let currentFile = null;
+let currentScale = 2;
+let noiseEnabled = false;
+
+// Scale buttons
+document.querySelectorAll('.tog-btn[data-scale]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tog-btn[data-scale]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentScale = parseFloat(btn.dataset.scale);
+  });
+});
+
+// Noise toggle
+noiseHeader.addEventListener('click', () => {
+  noiseEnabled = !noiseEnabled;
+  noiseToggle.classList.toggle('on', noiseEnabled);
+  noiseBody.classList.toggle('open', noiseEnabled);
+});
+
+// Sliders
+function bindSlider(id, valId) {
+  const s = document.getElementById(id), v = document.getElementById(valId);
+  s.addEventListener('input', () => v.textContent = s.value);
+}
+bindSlider('sliderRadius', 'valRadius');
+bindSlider('sliderSigmaC', 'valSigmaC');
+bindSlider('sliderSigmaS', 'valSigmaS');
+
+// File
+fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFile(f);
+});
+
+function loadFile(file) {
+  if (!file) return;
+  currentFile = file;
+  processBtn.classList.add('ready');
+  const reader = new FileReader();
+  reader.onload = e => {
+    previewOriginal.src = e.target.result;
+    dropZone.querySelector('.drop-label').innerHTML =
+      `<strong>${file.name}</strong><br>${(file.size/1024).toFixed(1)} KB`;
+  };
+  reader.readAsDataURL(file);
+}
+
+processBtn.addEventListener('click', () => {
+  if (!currentFile) return;
+  const img = new Image();
+  img.onload = () => processImage(img);
+  img.src = previewOriginal.src;
+});
+
+function processImage(img) {
+  const algo = algoSelect.value;
+  const scale = currentScale;
+  const srcW = img.naturalWidth, srcH = img.naturalHeight;
+  const dstW = Math.round(srcW * scale), dstH = Math.round(srcH * scale);
+
+  srcCanvas.width = srcW; srcCanvas.height = srcH;
+  srcCanvas.getContext('2d').drawImage(img, 0, 0);
+  const srcData = srcCanvas.getContext('2d').getImageData(0, 0, srcW, srcH).data;
+
+  dstCanvas.width = dstW; dstCanvas.height = dstH;
+
+  progressWrap.classList.add('visible');
+  previewSection.classList.remove('visible');
+  iosSave.classList.remove('visible');
+  processBtn.classList.remove('ready');
+
+  const start = performance.now();
+  if (algo === 'nearest') applyNearest(srcData, srcW, srcH, dstW, dstH, start);
+  else if (algo === 'bilinear') applyBilinear(srcData, srcW, srcH, dstW, dstH, start);
+  else applyLanczos(srcData, srcW, srcH, dstW, dstH, start);
+}
+
+// ── Nearest ──────────────────────────────────────────────────────
+function applyNearest(srcData, srcW, srcH, dstW, dstH, start) {
+  const ctx = dstCanvas.getContext('2d');
+  const imgData = ctx.createImageData(dstW, dstH);
+  const dst = imgData.data;
+  const sx = srcW/dstW, sy = srcH/dstH;
+  for (let y=0;y<dstH;y++) for (let x=0;x<dstW;x++) {
+    const si=(Math.floor(y*sy)*srcW+Math.floor(x*sx))*4, di=(y*dstW+x)*4;
+    dst[di]=srcData[si]; dst[di+1]=srcData[si+1]; dst[di+2]=srcData[si+2]; dst[di+3]=srcData[si+3];
+  }
+  afterUpscale(imgData, start, 'Nearest');
+}
+
+// ── Bilinear ─────────────────────────────────────────────────────
+function applyBilinear(srcData, srcW, srcH, dstW, dstH, start) {
+  const ctx = dstCanvas.getContext('2d');
+  const imgData = ctx.createImageData(dstW, dstH);
+  const dst = imgData.data;
+  const sx=srcW/dstW, sy=srcH/dstH;
+  for (let y=0;y<dstH;y++) {
+    const fy=y*sy,y0=Math.floor(fy),y1=Math.min(y0+1,srcH-1),dy=fy-y0;
+    for (let x=0;x<dstW;x++) {
+      const fx=x*sx,x0=Math.floor(fx),x1=Math.min(x0+1,srcW-1),dx=fx-x0;
+      const i00=(y0*srcW+x0)*4,i10=(y0*srcW+x1)*4,i01=(y1*srcW+x0)*4,i11=(y1*srcW+x1)*4,di=(y*dstW+x)*4;
+      for (let c=0;c<4;c++)
+        dst[di+c]=Math.round(srcData[i00+c]*(1-dx)*(1-dy)+srcData[i10+c]*dx*(1-dy)+srcData[i01+c]*(1-dx)*dy+srcData[i11+c]*dx*dy);
+    }
+  }
+  afterUpscale(imgData, start, 'Bilinear');
+}
+
+// ── Lanczos ──────────────────────────────────────────────────────
+function lanczos(x,a) {
+  if(x===0) return 1; if(Math.abs(x)>=a) return 0;
+  const px=Math.PI*x; return a*Math.sin(px)*Math.sin(px/a)/(px*px);
+}
+
+function applyLanczos(srcData, srcW, srcH, dstW, dstH, start) {
+  const a=3, sx=srcW/dstW, sy=srcH/dstH;
+  const ctx = dstCanvas.getContext('2d');
+  const imgData = ctx.createImageData(dstW, dstH);
+  const dst = imgData.data;
+  let done=0;
+
+  function chunk(y0,y1) {
+    for (let y=y0;y<y1;y++) {
+      const fy=(y+.5)*sy-.5, iy=Math.floor(fy);
+      for (let x=0;x<dstW;x++) {
+        const fx=(x+.5)*sx-.5, ix=Math.floor(fx);
+        let r=0,g=0,b=0,al=0,w=0;
+        for (let ky=iy-a+1;ky<=iy+a;ky++) {
+          const cy=Math.max(0,Math.min(srcH-1,ky)),wy=lanczos(fy-ky,a);
+          for (let kx=ix-a+1;kx<=ix+a;kx++) {
+            const cx=Math.max(0,Math.min(srcW-1,kx)),ww=wy*lanczos(fx-kx,a);
+            const si=(cy*srcW+cx)*4;
+            r+=srcData[si]*ww; g+=srcData[si+1]*ww; b+=srcData[si+2]*ww; al+=srcData[si+3]*ww; w+=ww;
+          }
+        }
+        const di=(y*dstW+x)*4;
+        dst[di]  =Math.min(255,Math.max(0,Math.round(r/w)));
+        dst[di+1]=Math.min(255,Math.max(0,Math.round(g/w)));
+        dst[di+2]=Math.min(255,Math.max(0,Math.round(b/w)));
+        dst[di+3]=Math.min(255,Math.max(0,Math.round(al/w)));
+      }
+      done++;
+    }
+    const pct=Math.round(done/dstH*100);
+    progressFill.style.width=pct+'%';
+    progressText.textContent=`Lanczos · ${pct}%`;
+    if (done<dstH) setTimeout(()=>chunk(y1,Math.min(y1+20,dstH)),0);
+    else afterUpscale(imgData,start,'Lanczos-3');
+  }
+  chunk(0,Math.min(20,dstH));
+}
+
+// ── After upscale: optionally apply bilateral ─────────────────────
+function afterUpscale(imgData, start, algoName) {
+  if (!noiseEnabled) {
+    finalize(imgData, start, algoName);
+    return;
+  }
+  progressText.textContent = 'Bilateral шумоподавление...';
+  progressFill.style.width = '95%';
+
+  const radius  = parseInt(document.getElementById('sliderRadius').value);
+  const sigmaC  = parseFloat(document.getElementById('sliderSigmaC').value);
+  const sigmaS  = parseFloat(document.getElementById('sliderSigmaS').value);
+  const W = imgData.width, H = imgData.height;
+
+  // Bilateral filter runs in chunks too to avoid blocking
+  const src = new Uint8ClampedArray(imgData.data);
+  const dst = imgData.data;
+  const sigC2 = 2 * sigmaC * sigmaC;
+  const sigS2 = 2 * sigmaS * sigmaS;
+
+  // Precompute spatial weights
+  const spatialW = [];
+  for (let dy=-radius;dy<=radius;dy++)
+    for (let dx=-radius;dx<=radius;dx++)
+      spatialW.push({ dx, dy, ws: Math.exp(-(dx*dx+dy*dy)/sigS2) });
+
+  let done = 0;
+
+  function bilChunk(y0, y1) {
+    for (let y=y0; y<y1; y++) {
+      for (let x=0; x<W; x++) {
+        const ci = (y*W+x)*4;
+        const cr=src[ci], cg=src[ci+1], cb=src[ci+2];
+        let sr=0,sg=0,sb=0,wsum=0;
+        for (const {dx,dy,ws} of spatialW) {
+          const nx=Math.max(0,Math.min(W-1,x+dx));
+          const ny=Math.max(0,Math.min(H-1,y+dy));
+          const ni=(ny*W+nx)*4;
+          const dr=src[ni]-cr, dg=src[ni+1]-cg, db=src[ni+2]-cb;
+          const colorDiff = dr*dr+dg*dg+db*db;
+          const wc = Math.exp(-colorDiff/sigC2);
+          const w = ws * wc;
+          sr+=src[ni]*w; sg+=src[ni+1]*w; sb+=src[ni+2]*w;
+          wsum+=w;
+        }
+        dst[ci]  = Math.round(sr/wsum);
+        dst[ci+1]= Math.round(sg/wsum);
+        dst[ci+2]= Math.round(sb/wsum);
+        // alpha unchanged
+      }
+      done++;
+    }
+    const pct = Math.round(done/H*100);
+    progressFill.style.width = (95 + pct*0.05) + '%';
+    if (done<H) setTimeout(()=>bilChunk(y1, Math.min(y1+15, H)), 0);
+    else finalize(imgData, start, algoName + ' + Bilateral');
+  }
+  bilChunk(0, Math.min(15, H));
+}
+
+// ── Finalize ─────────────────────────────────────────────────────
+function finalize(imgData, start, algoName) {
+  const ctx = dstCanvas.getContext('2d');
+  ctx.putImageData(imgData, 0, 0);
+  const elapsed = ((performance.now()-start)/1000).toFixed(2);
+  const dataURL = dstCanvas.toDataURL('image/png');
+
+  previewResult.src = dataURL;
+  document.getElementById('infoOrigSize').textContent = `${srcCanvas.width}×${srcCanvas.height}`;
+  document.getElementById('infoNewSize').textContent  = `${dstCanvas.width}×${dstCanvas.height}`;
+  document.getElementById('infoAlgo').textContent     = algoName;
+  document.getElementById('infoTime').textContent     = elapsed+'s';
+
+  resultFullImg.src = dataURL;
+
+  progressWrap.classList.remove('visible');
+  previewSection.classList.add('visible');
+  iosSave.classList.add('visible');
+  processBtn.classList.add('ready');
+  progressFill.style.width='0%';
+}
+</script>
+
+</body>
+</html>
